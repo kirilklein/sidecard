@@ -1,5 +1,5 @@
 // Offline fallback cards, used when generation is off or a category has no buffered cards yet.
-export type Card = { id: string; category: string; value?: number; body: string; reveal?: { afterSeconds: number; body: string } }
+export type Card = { id: string; category: string; value?: number; body: string; reveal?: { afterSeconds: number; body: string }; choices?: string[]; correct?: number }
 export const cards: Card[] = [
  {
   "id": "french-pourtant",
@@ -366,5 +366,50 @@ export const cards: Card[] = [
   "id": "llm-dpo",
   "category": "llm",
   "body": "DPO\nTrains on preference pairs (chosen vs rejected)\nwith a classification-style loss: no separate\nreward model, no RL loop."
+ },
+ {
+  "id": "python-quiz-default-arg",
+  "category": "python-advanced",
+  "value": 2,
+  "body": "def f(x=[]):\n    x.append(1)\n    return x\n\nf()\nWhat does a second f() return?",
+  "choices": ["[1]", "[1, 1]", "None"],
+  "correct": 1
+ },
+ {
+  "id": "python-quiz-is-none",
+  "category": "python-advanced",
+  "body": "Which check for None is idiomatic?",
+  "choices": ["x == None", "x is None", "not x"],
+  "correct": 1
+ },
+ {
+  "id": "llm-quiz-temperature",
+  "category": "llm",
+  "body": "Temperature 0 means sampling is…",
+  "choices": ["greedy (argmax)", "uniform over tokens", "disabled for long prompts"],
+  "correct": 0
+ },
+ {
+  "id": "llm-quiz-kv-cache",
+  "category": "llm",
+  "value": 2,
+  "body": "The KV cache speeds up decoding by…",
+  "choices": ["reusing past keys/values", "caching whole answers", "skipping attention layers"],
+  "correct": 0
+ },
+ {
+  "id": "ml-quiz-overfit",
+  "category": "ml-general",
+  "body": "Train loss falls, validation loss rises.\nThe model is…",
+  "choices": ["underfitting", "overfitting", "converged"],
+  "correct": 1
+ },
+ {
+  "id": "french-quiz-manquer",
+  "category": "french",
+  "value": 2,
+  "body": "“I miss you.”",
+  "choices": ["Je te manque.", "Tu me manques.", "Je manque à toi."],
+  "correct": 1
  }
 ]

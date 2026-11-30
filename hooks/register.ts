@@ -12,17 +12,20 @@ const BATCH = 10
 const SEEN_CAP = 80
 // Chance that a card the forgetting curve says is fading replaces the normal pick
 const RESURFACE_CHANCE = 0.3
+// How long a quiz card stays after it is answered
+const ANSWERED_MS = 8_000
 
 const SYSTEM =
   'You write tiny flash cards for a developer who is waiting on a coding agent. ' +
-  'Reply with ONLY a JSON array, no prose, no code fences. Each element is {"body": string, "answer"?: string, "value"?: 2 | 3}. ' +
+  'Reply with ONLY a JSON array, no prose, no code fences. Each element is {"body": string, "answer"?: string, "choices"?: string[], "correct"?: number, "value"?: 2 | 3}. ' +
   'body is at most 5 lines (use \\n), each line at most 52 characters. ' +
   'answer is a short reveal (at most 3 lines) shown a few seconds later. ' +
+  'A multiple-choice card adds "choices" (2 to 4 options, each at most 40 characters) and "correct" (the 0-based index of the right one), and has no "answer". ' +
   'value marks the few cards most worth seeing again (about one in four): easy-to-forget gotchas, commonly confused items, high-payoff facts. Omit it otherwise. Never repeat a card.'
 
 type Settings = { enabled: boolean; generate: boolean; off: string[]; values: Record<string, Record<string, string>> }
 type Stats = { calls: number; cards: number; outputTokens: number; lastError: string }
-type Shown = { card: Card; cat: string; at: number }
+type Shown = { card: Card; cat: string; at: number; answered?: number; answeredAt?: number }
 
 const HELP =
   'Usage: /sidecard [menu|on|off|now|review [n]|status|generate on|off|reload|<category> [key=value]]\n' +
@@ -31,7 +34,7 @@ const HELP =
   '  review [n]   list the last n cards shown (default 10), with how well you likely remember them\n' +
   '  <category>   toggle it; add key=value to set an input, e.g. french level=B1\n' +
   '  generate     use Claude Code\'s Haiku to write fresh cards (uses your plan quota)\n' +
-  '  reload       rescan category files'
+  '  reload      rescan category files'
 
 let settings: Settings = { enabled: true, generate: true, off: [], values: {} }
 let cats: Category[] = []
@@ -117,7 +120,7 @@ async function refill($: any, cat: Category) {
       fill(cat.prompt, cat.inputs, valuesOf(cat)) +
       `\n\nWrite ${BATCH} cards. ` +
       (cat.mode === 'delayed'
-        ? 'About half the cards are questions or recall prompts: give those a real "answer" (never "Correct!" or a restatement). Plain concept or phrase cards have no "answer".'
+        ? 'About a third of the cards are multiple choice with "choices" and "correct", with plausible wrong options. About a third are questions or recall prompts: give those a real "answer" (never "Correct!" or a restatement). Plain concept or phrase cards have neither.'
         : 'Do not include "answer".')
     const r = await $.model.complete({ model: cat.model, system: SYSTEM, prompt, maxTokens: 2500, effort: 'low', timeoutMs: 60_000 })
     stats.calls += 1
@@ -185,6 +188,10 @@ async function showNow($: any): Promise<boolean> {
   $.ui.invalidate('ui.render')
   return true
 }
+
+// A quiz card leaves once answered (after a moment to read the result) or when its hold runs out
+const expired = (s: Shown, now: number) =>
+  s.answeredAt !== undefined ? now - s.answeredAt > ANSWERED_MS : now - s.at > holdMs(s.card)
 
 const colorOf = (name: string) => cats.find((c) => c.name === name)?.color ?? 'white'
 const labelOf = (name: string) => name
@@ -339,7 +346,7 @@ export const register: Register = (on) => {
     if (!settings.enabled || !working || held) return next(e)
     const now = await $.clock.now()
 
-    if (current && now - current.at > holdMs(current.card)) {
+    if (current && expired(current, now)) {
       current = null
       lastShownEnd = now
     }
@@ -351,7 +358,8 @@ export const register: Register = (on) => {
         remember($, current)
       }
     }
-    if (!current) return next(e)
+    // A quiz card needs keys, so the band above the prompt draws it
+    if (!current || current.card.choices) return next(e)
 
     const ui = $.ui.resolve(e)
     const card = drawCard(ui, current.card, {
@@ -364,20 +372,27 @@ export const register: Register = (on) => {
     return ui.Box({ flexDirection: 'column', children: [theirs, card] })
   })
 
-  // `/sidecard now` while no turn is running: there is no spinner, so draw in the band
+  // The band draws `/sidecard now` while no turn is running (there is no spinner), and quiz cards during a turn
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!band || e.props.hasSurvey || e.props.isWorking || !settings.enabled) return next(e)
+    const s = e.props.isWorking ? (current?.card.choices && !held ? current : null) : band
+    if (!s || e.props.hasSurvey || !settings.enabled) return next(e)
     const now = await $.clock.now()
-    if (now - band.at > holdMs(band.card)) {
+    if (s === band && expired(band, now)) {
       band = null
       return next(e)
     }
     const ui = $.ui.resolve(e)
-    return drawCard(ui, band.card, {
-      label: labelOf(band.cat),
-      color: colorOf(band.cat),
-      shownFor: (now - band.at) / 1000,
+    return drawCard(ui, s.card, {
+      label: labelOf(s.cat),
+      color: colorOf(s.cat),
+      shownFor: (now - s.at) / 1000,
       columns: e.props.bodyColumns,
+      answered: s.answered ?? null,
+      onAnswer: async (i) => {
+        s.answered = i
+        s.answeredAt = await $.clock.now()
+        $.ui.invalidate('ui.render')
+      },
     })
   })
 

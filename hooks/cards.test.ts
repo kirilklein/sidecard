@@ -19,3 +19,13 @@ test('bundled cards are short enough to read in a few seconds', async () => {
 test('a card that asks "Think for a moment" always has an answer to reveal', async () => {
   for (const c of cards) if (/Think for a moment/.test(c.body)) expect(c.reveal).toBeDefined()
 })
+
+test('bundled quiz cards have 2 to 4 short choices and a valid answer', async () => {
+  for (const c of cards.filter((c) => c.choices)) {
+    expect(c.choices!.length).toBeGreaterThanOrEqual(2)
+    expect(c.choices!.length).toBeLessThanOrEqual(4)
+    for (const o of c.choices!) expect(o.length).toBeLessThanOrEqual(40)
+    expect(c.correct! >= 0 && c.correct! < c.choices!.length).toBe(true)
+    expect(c.reveal).toBeUndefined()
+  }
+})

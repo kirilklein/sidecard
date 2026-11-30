@@ -121,6 +121,7 @@ export function formatReview(items: ReviewItem[], now: number): string {
       ...it.card.body.split('\n').map((l) => `   ${l}`.trimEnd()),
     )
     if (it.card.reveal) out.push('', ...it.card.reveal.body.split('\n').map((l) => `   → ${l}`))
+    if (it.card.choices && it.card.correct !== undefined) out.push(`   → ${it.card.choices[it.card.correct]}`)
   })
   return out.join('\n')
 }

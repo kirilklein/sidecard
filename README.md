@@ -15,7 +15,7 @@ A Claude Code **mod** that turns the wait while your agent works into tiny, disp
 ╰───────────────────────────────────╯
 ```
 
-Cards are either **read-only** or **delayed-answer** (a countdown, then the answer).
+Cards are **read-only**, **delayed-answer** (a countdown, then the answer) or **multiple choice**.
 
 ## Requirements
 
@@ -48,6 +48,22 @@ Confirm it loaded: `/plugin` shows `1 mod active · sidecard`. A mod is code tha
 
 Defaults: a card appears 8 seconds into a turn, stays 20 seconds (longer for delayed answers), with at least 45 seconds between cards. It disappears when the turn ends or when Claude asks for permission or input. Settings persist across sessions.
 
+### Multiple choice
+
+A multiple-choice card draws in the band above the prompt instead of under the spinner, because that band can take keys. Press the option's digit while the prompt is empty, and the card marks your pick ✓ or ✗ and shows the right one:
+
+```
+╭─ sidecard · llm ─────────────────────╮
+│ The KV cache speeds up decoding by…  │
+│ ✓ 1: reusing past keys/values        │
+│   2: caching whole answers           │
+│ ✗ 3: skipping attention layers       │
+│ Not quite.                           │
+╰──────────────────────────────────────╯
+```
+
+If you have started typing, the digit goes into your prompt instead. An unanswered card leaves after 60 seconds or when the turn ends; an answered one stays 8 seconds. Generated batches for delayed-answer categories are about a third multiple choice.
+
 ### Review and the forgetting curve
 
 Every card shown is remembered, with when, across sessions. `/sidecard review` lists the most recent ones, so a card you only half-read is not lost:
@@ -63,7 +79,7 @@ Cards marked **high value** (bundled gotchas and recall prompts; Haiku rates a f
 ### Where cards come from
 
 - **Generated**: the mod asks Claude Code's own `haiku` (`$.model.complete`, low effort) for batches of 10 cards in the background, caches them, and avoids repeats. No separate API key is needed, but it **spends your plan or API quota**. Turn it off with `/sidecard generate off`.
-- **Bundled**: 58 offline cards cover `french`, `python-advanced`, `ml-general` and `llm`, used before the first batch arrives or when generation is off.
+- **Bundled**: 64 offline cards cover `french`, `python-advanced`, `ml-general` and `llm`, used before the first batch arrives or when generation is off.
 
 ### Example cards
 
@@ -125,7 +141,7 @@ Each card is a phrase with an example, or a recall prompt with the answer in "an
 
 - `input.<key>: <default> | <options>` adds a dropdown in the menu. Every input needs a default.
 - `{{key}}` in the body is replaced by the chosen value (or the default).
-- The mod asks the model for a JSON array of `{"body", "answer"?}`; you only write the teaching instructions.
+- The mod asks the model for a JSON array of `{"body", "answer"?, "choices"?, "correct"?}`; you only write the teaching instructions.
 - A category with no bundled fallback cards needs generation on.
 
 ### Contributing

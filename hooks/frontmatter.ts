@@ -60,7 +60,7 @@ export function hash(s: string): string {
   return (h >>> 0).toString(36)
 }
 
-/** The model's reply: a JSON array of { body, answer? }. Anything malformed is dropped. */
+/** The model's reply: a JSON array of { body, answer?, choices?, correct? }. Anything malformed is dropped. */
 export function parseCards(text: string, cat: Pick<Category, 'name' | 'mode' | 'revealAfter'>): Card[] {
   const start = text.indexOf('[')
   const end = text.lastIndexOf(']')
@@ -75,14 +75,31 @@ export function parseCards(text: string, cat: Pick<Category, 'name' | 'mode' | '
   const out: Card[] = []
   for (const r of raw) {
     if (!r || typeof r !== 'object') continue
-    const { body, answer, value } = r as { body?: unknown; answer?: unknown; value?: unknown }
+    const { body, answer, value, choices, correct } = r as { body?: unknown; answer?: unknown; value?: unknown; choices?: unknown; correct?: unknown }
     if (typeof body !== 'string' || body.length < 3 || body.length > 500) continue
     const reveal =
       cat.mode === 'delayed' && typeof answer === 'string' && answer.trim() && answer.length <= 400
         ? { afterSeconds: cat.revealAfter, body: answer.trim() }
         : undefined
     const v = value === 2 || value === 3 ? value : 1
-    out.push({ id: 'gen-' + hash(cat.name + body), category: cat.name, ...(v > 1 ? { value: v } : {}), body: body.trim(), ...(reveal ? { reveal } : {}) })
+    const quiz =
+      cat.mode === 'delayed' &&
+      Array.isArray(choices) &&
+      choices.length >= 2 &&
+      choices.length <= 4 &&
+      choices.every((c) => typeof c === 'string' && c.trim() && c.length <= 40) &&
+      Number.isInteger(correct) &&
+      (correct as number) >= 0 &&
+      (correct as number) < choices.length
+        ? { choices: (choices as string[]).map((c) => c.trim()), correct: correct as number }
+        : undefined
+    out.push({
+      id: 'gen-' + hash(cat.name + body),
+      category: cat.name,
+      ...(v > 1 ? { value: v } : {}),
+      body: body.trim(),
+      ...(quiz ?? (reveal ? { reveal } : {})),
+    })
   }
   return out
 }

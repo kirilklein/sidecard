@@ -35,21 +35,42 @@ export function footer(card: Card, shownFor: number): { hint: string | null; ans
   return { hint: null, answer: card.reveal.body.split('\n') }
 }
 
+/** A quiz card's option rows: `1: option` before the pick, then ✓ on the right one and ✗ on a wrong pick. */
+export function choiceRows(card: Card, answered: number | null): { choice: string; text: string; color?: string; dimColor?: boolean }[] {
+  return (card.choices ?? []).map((c, i) => {
+    const text = `${i + 1}: ${c}`
+    if (answered === null) return { choice: c, text }
+    if (i === card.correct) return { choice: c, text: '✓ ' + text, color: 'green' }
+    if (i === answered) return { choice: c, text: '✗ ' + text, color: 'red' }
+    return { choice: c, text: '  ' + text, dimColor: true }
+  })
+}
+
 /** A boxed card: `╭─ sidecard · french ─╮`, bold headword, countdown, then the answer. */
 export function drawCard(
-  ui: { Box: any; Text: any },
+  ui: { Box: any; Text: any; Button?: any },
   card: Card,
-  opts: { label: string; color: string; shownFor: number; columns: number },
+  opts: { label: string; color: string; shownFor: number; columns: number; answered?: number | null; onAnswer?: (i: number) => void },
 ) {
-  const { Box, Text } = ui
+  const { Box, Text, Button } = ui
   const { color } = opts
   const maxInner = Math.max(24, Math.min(MAX_INNER, opts.columns - 6))
   const body = card.body.split('\n').flatMap((l) => wrap(l, maxInner))
   const f = footer(card, opts.shownFor)
   const answer = f.answer.flatMap((l) => wrap(l, maxInner))
+  const answered = opts.answered ?? null
+  const choices = choiceRows(card, answered)
   const title = ' sidecard · ' + opts.label + ' '
-  const hint = f.hint ? '┄ ' + f.hint : ''
-  const inner = Math.max(title.length + 2, hint.length, ...body.map((l) => l.length), ...answer.map((l) => l.length))
+  const hint = card.choices
+    ? answered === null
+      ? `┄ press 1–${card.choices.length} in an empty prompt`
+      : answered === card.correct
+        ? 'Correct!'
+        : 'Not quite.'
+    : f.hint
+      ? '┄ ' + f.hint
+      : ''
+  const inner = Math.max(title.length + 2, hint.length, ...body.map((l) => l.length), ...answer.map((l) => l.length), ...choices.map((c) => c.text.length))
   const W = inner + 2
 
   const edge = (s: string) => Text({ color, dimColor: true, children: [s] })
@@ -71,7 +92,21 @@ export function drawCard(
         ],
       }),
       ...body.map((l, i) => row(l, i === 0 ? { bold: true } : {})),
-      ...(hint ? [row(hint, { dimColor: true, italic: true })] : []),
+      ...choices.map((c, i) =>
+        answered === null && Button && opts.onAnswer
+          ? Box({
+              flexDirection: 'row',
+              children: [
+                edge('│ '),
+                Button({ key: 'choice-' + i, label: pad(c.choice, inner - 3), hotkey: String(i + 1), plain: true, onPress: () => opts.onAnswer!(i) }),
+                edge(' │'),
+              ],
+            })
+          : row(c.text, { color: c.color, dimColor: c.dimColor }),
+      ),
+      ...(hint
+        ? [row(hint, card.choices && answered !== null ? { bold: true, color: answered === card.correct ? 'green' : 'red' } : { dimColor: true, italic: true })]
+        : []),
       ...(answer.length
         ? [edge('├' + '┄'.repeat(W) + '┤'), ...answer.map((l) => row(l, { color: 'green' }))]
         : []),
@@ -82,4 +117,4 @@ export function drawCard(
 
 /** How long a card stays: long enough to read a delayed answer after it arrives. */
 export const holdMs = (card: Card, base = 20_000) =>
-  card.reveal ? Math.max(base, card.reveal.afterSeconds * 1000 + 8_000) : base
+  card.choices ? 60_000 : card.reveal ? Math.max(base, card.reveal.afterSeconds * 1000 + 8_000) : base

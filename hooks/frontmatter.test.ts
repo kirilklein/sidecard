@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import { parseCategory, fill, parseCards } from './frontmatter'
-import { footer } from './draw'
+import { choiceRows, footer } from './draw'
 
 const MD = `---
 name: french
@@ -37,4 +37,28 @@ test('delayed card shows a countdown, then the answer', async () => {
   const card = { id: 'a', category: 'x', body: 'q', reveal: { afterSeconds: 6, body: 'a1' } }
   expect(footer(card, 2).hint).toContain('answer in 4s')
   expect(footer(card, 6).answer).toEqual(['a1'])
+})
+
+test('multiple-choice replies keep valid choices and drop bad ones', async () => {
+  const cat = { name: 'llm', mode: 'delayed', revealAfter: 6 } as const
+  const out = parseCards(
+    JSON.stringify([
+      { body: 'Temperature 0 is?', choices: ['greedy', 'uniform'], correct: 0, answer: 'ignored' },
+      { body: 'Bad index', choices: ['a', 'b'], correct: 2 },
+      { body: 'Too few', choices: ['a'], correct: 0 },
+    ]),
+    cat,
+  )
+  expect(out[0]).toMatchObject({ choices: ['greedy', 'uniform'], correct: 0 })
+  expect(out[0].reveal).toBeUndefined()
+  expect(out[1].choices).toBeUndefined()
+  expect(out[2].choices).toBeUndefined()
+})
+
+test('quiz rows mark the right option and a wrong pick once answered', async () => {
+  const card = { id: 'q', category: 'x', body: 'q', choices: ['a', 'b', 'c'], correct: 1 }
+  expect(choiceRows(card, null).map((r) => r.text)).toEqual(['1: a', '2: b', '3: c'])
+  const rows = choiceRows(card, 2)
+  expect(rows[1]).toMatchObject({ text: '✓ 2: b', color: 'green' })
+  expect(rows[2]).toMatchObject({ text: '✗ 3: c', color: 'red' })
 })
